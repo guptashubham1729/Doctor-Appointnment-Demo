@@ -1,68 +1,20 @@
-:root {
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-  color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+:root{
+  --rfh-primary:#00A652; /* green */
+  --rfh-accent:#D7B46A;  /* gold  */
+  --rfh-text:#0B0F10;
+  --rfh-muted:#6B7280;
+  --rfh-surface:#F7FAF7;
 }
 
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
-}
-a:hover {
-  color: #535bf2;
-}
-
-body {
-  margin: 0;
-  display: flex;
-  place-items: center;
-  min-width: 320px;
-  min-height: 100vh;
-}
-
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
-}
-
-button {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  font-family: inherit;
-  background-color: #1a1a1a;
-  cursor: pointer;
-  transition: border-color 0.25s;
-}
-button:hover {
-  border-color: #646cff;
-}
-button:focus,
-button:focus-visible {
-  outline: 4px auto -webkit-focus-ring-color;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    color: #213547;
-    background-color: #ffffff;
-  }
-  a:hover {
-    color: #747bff;
-  }
-  button {
-    background-color: #f9f9f9;
-  }
-}
+.rfh-link{ color:var(--rfh-primary); text-decoration:underline; }
+.rfh-ring{ outline:2px solid var(--rfh-primary); outline-offset:1px; }
+.rfh-card{ border:1px solid #e5e7eb; border-radius:0.75rem; padding:0.75rem; background:#fff; }
+.rfh-chip{ display:inline-flex; align-items:center; gap:0.25rem; font-size:0.75rem; padding:0.15rem 0.5rem; border-radius:999px; border:1px solid rgba(215,180,106,.55); background:rgba(215,180,106,.18); color:#7a5d23; }
+.rfh-btn{ padding:0.5rem 0.9rem; border-radius:0.6rem; font-size:0.9rem; font-weight:600; }
+.rfh-btn-primary{ background:var(--rfh-primary); color:#fff; border:1px solid var(--rfh-primary); }
+.rfh-btn-primary:disabled{ opacity:.5; cursor:not-allowed; }
+.rfh-btn-outline{ background:#fff; color:var(--rfh-text); border:1px solid #d1d5db; }

@@ -1,98 +1,44 @@
 import React, { useEffect, useMemo, useState } from "react";
 
-/**
- * Doctor Appointment Booking – React Demo (v3)
- * Aligns with Flow Spec (v2) + RFH color theme + MRN requirement
- *
- * Highlights
- * - Dept & Doctor on the same page (either can be selected first)
- * - Doctor can belong to multiple departments (doctorId unique)
- * - Selecting a doctor auto-selects one of their departments; chips let you switch
- * - Full MONTH calendar with Month/Year selectors; non-available days disabled
- * - Distinct states: Available / Few left / Full / Not available
- * - Selections persist across steps (and can optionally persist in sessionStorage)
- * - OTP demo (use code 123456)
- * - Existing vs New patient with CAPTCHA and Consent
- * - **MRN** used everywhere (10 digits, starts with 1)
- * - RFH-inspired theme via CSS variables
- *
- * How to run (Vite):
- *   npm create vite@latest rfh-appointment -- --template react
- *   cd rfh-appointment && npm install
- *   Replace src/App.jsx with this file’s default export (or import and render it)
- *   npm run dev
- */
-
-// ---------- THEME (RF Hospital inspired) ----------
-// Note: Adjust these to match the exact site tokens if needed.
-const THEME = `
-:root{
-  --rfh-primary:#00A652; /* green */
-  --rfh-accent:#D7B46A;  /* gold  */
-  --rfh-text:#0B0F10;
-  --rfh-muted:#6B7280;
-  --rfh-surface:#F7FAF7;
-}
-.rfh-link{ color:var(--rfh-primary); text-decoration:underline; }
-.rfh-ring{ outline:2px solid var(--rfh-primary); outline-offset:1px; }
-.rfh-card{ border:1px solid #e5e7eb; border-radius:0.75rem; padding:0.75rem; background:#fff; }
-.rfh-chip{ display:inline-flex; align-items:center; gap:0.25rem; font-size:0.75rem; padding:0.15rem 0.5rem; border-radius:999px; border:1px solid color-mix(in srgb, var(--rfh-accent) 55%, transparent); background:color-mix(in srgb, var(--rfh-accent) 18%, transparent); color:#7a5d23; }
-.rfh-btn{ padding:0.5rem 0.9rem; border-radius:0.6rem; font-size:0.9rem; font-weight:600; }
-.rfh-btn-primary{ background:var(--rfh-primary); color:#fff; border:1px solid var(--rfh-primary); }
-.rfh-btn-primary:disabled{ opacity:.5; cursor:not-allowed; }
-.rfh-btn-outline{ background:#fff; color:var(--rfh-text); border:1px solid #d1d5db; }
-`;
-
-// -------------- Utilities --------------
+// ---------- Utilities ----------
 const today = new Date();
 const pad = (n) => String(n).padStart(2, "0");
 const toISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const addDays = (d, n) => { const c = new Date(d); c.setDate(c.getDate() + n); return c; };
 const daysInMonth = (y, m) => new Date(y, m + 1, 0).getDate();
-const MRN_REGEX = /^1\d{9}$/; // 10 digits, starts with 1
+const MRN_REGEX = /^1\d{9}$/;
 
-// -------------- Sample Test Data (reusable) --------------
-export const SAMPLE = {
-  departments: [
-    { id: "gm", name: "General Medicine" },
-    { id: "card", name: "Cardiology" },
-    { id: "ortho", name: "Orthopaedics" },
-    { id: "obg", name: "OB-GYN" },
-    { id: "ped", name: "Paediatrics" },
-    { id: "derm", name: "Dermatology" },
-    { id: "ent", name: "ENT" },
-  ],
-  doctors: [
-    { id: "d1", name: "Dr. A. Sharma", depts: ["card", "gm"], exp: 15, langs: ["EN", "HI"], location: "OPD-2F", consult: "In-person" },
-    { id: "d2", name: "Dr. R. Mehta", depts: ["gm"], exp: 10, langs: ["EN", "HI"], location: "OPD-1F", consult: "In-person" },
-    { id: "d3", name: "Dr. S. Iyer", depts: ["derm", "ent"], exp: 12, langs: ["EN", "HI", "MR"], location: "OPD-3F", consult: "In-person" },
-  ],
-  patientsByPhone: {
-    "+919876543210": [
-      { id: "p1", mrn: "1000000123", firstName: "Jane", lastName: "Doe", dob: "1990-05-12", gender: "Female", phone: "+919876543210", email: "jane@example.com" },
-      { id: "p2", mrn: "1000000456", firstName: "Rohan", lastName: "Doe", dob: "2016-03-04", gender: "Male", phone: "+919876543210", email: "guardian@example.com" },
-    ],
-    "+911234567890": [],
-  },
-  otpCode: "123456",
-};
+// ---------- Sample Test Data ----------
+const DEPARTMENTS = [
+  { id: "gm", name: "General Medicine" },
+  { id: "card", name: "Cardiology" },
+  { id: "ortho", name: "Orthopaedics" },
+  { id: "obg", name: "OB-GYN" },
+  { id: "ped", name: "Paediatrics" },
+  { id: "derm", name: "Dermatology" },
+  { id: "ent", name: "ENT" },
+];
 
-// Availability map: doctorId -> dateISO -> slots[] {time, status:'available'|'few'|'full'}
+const DOCTORS = [
+  { id: "d1", name: "Dr. A. Sharma", depts: ["card", "gm"], exp: 15, langs: ["EN", "HI"], location: "OPD-2F", consult: "In-person" },
+  { id: "d2", name: "Dr. R. Mehta", depts: ["gm"], exp: 10, langs: ["EN", "HI"], location: "OPD-1F", consult: "In-person" },
+  { id: "d3", name: "Dr. S. Iyer", depts: ["derm", "ent"], exp: 12, langs: ["EN", "HI", "MR"], location: "OPD-3F", consult: "In-person" },
+];
+
 function generateMockAvailability(doctors) {
   const avail = {};
   for (const doc of doctors) {
     avail[doc.id] = {};
-    for (let i = 0; i < 60; i++) { // next ~2 months
+    for (let i = 0; i < 60; i++) {
       const d = addDays(today, i);
-      const weekday = d.getDay(); // 0..6
+      const weekday = d.getDay();
       let working = true;
-      if (doc.id === "d3" && (weekday === 0 || weekday === 6)) working = false; // weekends off
-      if (doc.id === "d1" && weekday === 3) working = false; // Wed off
-      if (doc.id === "d2" && weekday === 2) working = false; // Tue off
+      if (doc.id === "d3" && (weekday === 0 || weekday === 6)) working = false;
+      if (doc.id === "d1" && weekday === 3) working = false;
+      if (doc.id === "d2" && weekday === 2) working = false;
       if (!working) continue;
-
       const iso = toISO(d);
-      const times = ["10:00", "10:20", "10:40", "11:00", "11:20", "11:40", "12:00", "12:20", "12:40"];
+      const times = ["10:00","10:20","10:40","11:00","11:20","11:40","12:00","12:20","12:40"];
       const daySlots = times.map((t, idx) => {
         if (i % 5 === 0 && idx < 3) return { time: t, status: "full" };
         if (i % 3 === 0 && idx === times.length - 1) return { time: t, status: "few" };
@@ -106,64 +52,86 @@ function generateMockAvailability(doctors) {
   return avail;
 }
 
-// Build demo stores
-const DEPARTMENTS = SAMPLE.departments;
-const DOCTORS = SAMPLE.doctors;
 const MOCK_AVAIL = generateMockAvailability(DOCTORS);
-const MOCK_PATIENTS_BY_PHONE = JSON.parse(JSON.stringify(SAMPLE.patientsByPhone));
-const BOOKINGS = new Map(); // `${doctorId}|${date}|${time}` -> {appointmentId, phone, patientId}
 
-// -------------- Mock service layer --------------
-let otpSendCounts = {}; // naive per-session counter
+const MOCK_PATIENTS_BY_PHONE = {
+  "+919876543210": [
+    { id: "p1", mrn: "1000000123", firstName: "Jane", lastName: "Doe", dob: "1990-05-12", gender: "Female", phone: "+919876543210", email: "jane@example.com" },
+    { id: "p2", mrn: "1000000456", firstName: "Rohan", lastName: "Doe", dob: "2016-03-04", gender: "Male", phone: "+919876543210", email: "guardian@example.com" },
+  ],
+  "+911234567890": [],
+};
+
+const BOOKINGS = new Map();
+const OTP_CODE = "123456";
+let otpSendCounts = {};
+
 function mockSendOtp(phone) {
   otpSendCounts[phone] = (otpSendCounts[phone] || 0) + 1;
   const tooMany = otpSendCounts[phone] > 5;
-  return new Promise((resolve, reject) => setTimeout(() => tooMany ? reject(new Error("Rate limited. Try again later.")) : resolve({ txnId: Math.random().toString(36).slice(2), cooldown: 30 }), 500));
+  const cooldown = 30;
+  return new Promise((resolve, reject) => {
+    setTimeout(() => {
+      if (tooMany) reject(new Error("Rate limited. Try again later."));
+      else resolve({ txnId: Math.random().toString(36).slice(2), cooldown });
+    }, 500);
+  });
 }
-function mockVerifyOtp(_txnId, code) {
-  return new Promise((resolve, reject) => setTimeout(() => code === SAMPLE.otpCode ? resolve({ verified: true }) : reject(new Error("Incorrect OTP")), 400));
+function mockVerifyOtp(_txn, code) {
+  return new Promise((resolve, reject) => {
+    setTimeout(() => code === OTP_CODE ? resolve({ verified: true }) : reject(new Error("Incorrect OTP")), 400);
+  });
 }
-function mockGetPatientsByPhone(phone) { return new Promise((r) => setTimeout(() => r(MOCK_PATIENTS_BY_PHONE[phone] || []), 400)); }
+function mockGetPatientsByPhone(phone) {
+  return new Promise((r) => setTimeout(() => r(MOCK_PATIENTS_BY_PHONE[phone] || []), 400));
+}
 function mockCreatePatient(profile) {
-  return new Promise((resolve, reject) => setTimeout(() => {
-    const { firstName, lastName, phone, dob, gender } = profile || {};
-    if (!firstName || !lastName || !phone || !dob || !gender) return reject(new Error("Missing required fields"));
-    // MRN: 10 digits starting with 1
-    let mrn = "1" + Math.floor(Math.random() * 1_000_000_000).toString().padStart(9, "0");
-    if (!MRN_REGEX.test(mrn)) mrn = "1000000001"; // fallback
-    const id = "p" + Math.random().toString(36).slice(2, 8);
-    const created = { id, mrn, ...profile };
-    MOCK_PATIENTS_BY_PHONE[phone] = (MOCK_PATIENTS_BY_PHONE[phone] || []).concat(created);
-    resolve(created);
-  }, 600));
+  return new Promise((resolve, reject) => {
+    setTimeout(() => {
+      const { firstName, lastName, phone, dob, gender } = profile || {};
+      if (!firstName || !lastName || !phone || !dob || !gender) return reject(new Error("Missing required fields"));
+      // MRN 10 digits starting with 1
+      let mrn = "1" + Math.floor(Math.random() * 1_000_000_000).toString().padStart(9, "0");
+      if (!MRN_REGEX.test(mrn)) mrn = "1000000001";
+      const id = "p" + Math.random().toString(36).slice(2, 8);
+      const created = { id, mrn, ...profile };
+      MOCK_PATIENTS_BY_PHONE[phone] = (MOCK_PATIENTS_BY_PHONE[phone] || []).concat(created);
+      resolve(created);
+    }, 600);
+  });
 }
-function slotKey(doctorId, dateISO, time) { return `${doctorId}|${dateISO}|${time}`; }
+const slotKey = (doctorId, dateISO, time) => `${doctorId}|${dateISO}|${time}`;
 function mockCreateAppointment({ doctorId, dateISO, time, phone, patientId }) {
-  return new Promise((resolve, reject) => setTimeout(() => {
-    const key = slotKey(doctorId, dateISO, time);
-    if (BOOKINGS.has(key)) {
-      // suggest alternatives
-      const alternatives = [];
-      const same = (MOCK_AVAIL[doctorId][dateISO] || []).filter(s => s.status !== "full");
-      for (const s of same) {
-        if (!BOOKINGS.has(slotKey(doctorId, dateISO, s.time)) && s.time !== time) { alternatives.push({ dateISO, time: s.time }); if (alternatives.length >= 3) break; }
-      }
-      for (let i = 1; alternatives.length < 3 && i < 7; i++) {
-        const d2 = toISO(addDays(new Date(dateISO), i));
-        const arr = (MOCK_AVAIL[doctorId][d2] || []).filter(s => s.status !== "full");
-        for (const s of arr) {
-          if (!BOOKINGS.has(slotKey(doctorId, d2, s.time))) { alternatives.push({ dateISO: d2, time: s.time }); if (alternatives.length >= 3) break; }
+  return new Promise((resolve, reject) => {
+    setTimeout(() => {
+      const key = slotKey(doctorId, dateISO, time);
+      if (BOOKINGS.has(key)) {
+        const alternatives = [];
+        const same = (MOCK_AVAIL[doctorId][dateISO] || []).filter(s => s.status !== "full");
+        for (const s of same) {
+          if (!BOOKINGS.has(slotKey(doctorId, dateISO, s.time)) && s.time !== time) {
+            alternatives.push({ dateISO, time: s.time }); if (alternatives.length >= 3) break;
+          }
         }
+        for (let i = 1; alternatives.length < 3 && i < 7; i++) {
+          const d2 = toISO(addDays(new Date(dateISO), i));
+          const arr = (MOCK_AVAIL[doctorId][d2] || []).filter(s => s.status !== "full");
+          for (const s of arr) {
+            if (!BOOKINGS.has(slotKey(doctorId, d2, s.time))) {
+              alternatives.push({ dateISO: d2, time: s.time }); if (alternatives.length >= 3) break;
+            }
+          }
+        }
+        return reject(Object.assign(new Error("Slot just got booked"), { alternatives }));
       }
-      return reject(Object.assign(new Error("Slot just got booked"), { alternatives }));
-    }
-    const appointmentId = "A" + Math.floor(Math.random() * 10_000_000).toString().padStart(7, "0");
-    BOOKINGS.set(key, { appointmentId, phone, patientId });
-    resolve({ appointmentId });
-  }, 800));
+      const appointmentId = "A" + Math.floor(Math.random() * 10_000_000).toString().padStart(7, "0");
+      BOOKINGS.set(key, { appointmentId, phone, patientId });
+      resolve({ appointmentId });
+    }, 800);
+  });
 }
 
-// -------------- UI Atoms --------------
+// ---------- UI ----------
 function Stepper({ step }) {
   const items = ["Select", "Slot", "OTP", "Patient", "Review", "Done"];
   return (
@@ -178,8 +146,9 @@ function Stepper({ step }) {
     </div>
   );
 }
-function Badge({ children }) { return <span className="rfh-chip">{children}</span>; }
-function DepartmentName({ id }) { return <>{DEPARTMENTS.find((d) => d.id === id)?.name || "—"}</>; }
+const Badge = ({ children }) => <span className="rfh-chip">{children}</span>;
+const DepartmentName = ({ id }) => <>{DEPARTMENTS.find((d) => d.id === id)?.name || "—"}</>;
+
 function Legend() {
   return (
     <div className="flex flex-wrap gap-3 text-xs" aria-label="Legend">
@@ -191,32 +160,22 @@ function Legend() {
   );
 }
 
-// -------------- Month Calendar --------------
 function MonthCalendar({ doctorId, selectedDateISO, onSelectDate }) {
   const [month, setMonth] = useState(today.getMonth());
   const [year, setYear] = useState(today.getFullYear());
 
-  // Keep month/year in sync when a specific date is chosen elsewhere
-  useEffect(() => {
-    if (selectedDateISO) { const d = new Date(selectedDateISO); setMonth(d.getMonth()); setYear(d.getFullYear()); }
-  }, [selectedDateISO]);
+  useEffect(() => { if (selectedDateISO) { const d = new Date(selectedDateISO); setMonth(d.getMonth()); setYear(d.getFullYear()); }}, [selectedDateISO]);
 
   const firstDay = new Date(year, month, 1);
   const startWeekday = firstDay.getDay();
   const totalDays = daysInMonth(year, month);
   const cells = [];
-  // build 6x7 grid
   for (let i = 0; i < 42; i++) {
     const dayNum = i - startWeekday + 1;
-    const valid = dayNum > 0 && dayNum <= totalDays;
-    cells.push(valid ? new Date(year, month, dayNum) : null);
+    cells.push(dayNum > 0 && dayNum <= totalDays ? new Date(year, month, dayNum) : null);
   }
-
   const years = [year - 1, year, year + 1];
   const monthNames = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 1).toLocaleString(undefined, { month: "long" }));
-
-  function prevMonth() { setMonth((m) => { if (m === 0) { setYear((y) => y - 1); return 11; } return m - 1; }); }
-  function nextMonth() { setMonth((m) => { if (m === 11) { setYear((y) => y + 1); return 0; } return m + 1; }); }
 
   function dayState(d) {
     const iso = toISO(d);
@@ -227,6 +186,9 @@ function MonthCalendar({ doctorId, selectedDateISO, onSelectDate }) {
     const few = unbooked.length <= 2;
     return { state: few ? "few" : "avail", label: few ? "Few left" : "Slots available" };
   }
+
+  function prevMonth(){ setMonth(m => { if (m === 0) { setYear(y => y - 1); return 11; } return m - 1; }); }
+  function nextMonth(){ setMonth(m => { if (m === 11) { setYear(y => y + 1); return 0; } return m + 1; }); }
 
   return (
     <div className="space-y-3">
@@ -243,12 +205,12 @@ function MonthCalendar({ doctorId, selectedDateISO, onSelectDate }) {
       </div>
 
       <div className="grid grid-cols-7 text-xs text-gray-500">
-        {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => <div key={d} className="p-1 text-center">{d}</div>)}
+        {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d => <div key={d} className="p-1 text-center">{d}</div>)}
       </div>
 
       <div className="grid grid-cols-7 gap-1">
         {cells.map((d, idx) => {
-          if (!d) return <div key={idx} className="h-16 border rounded-lg bg-gray-50"/>;
+          if (!d) return <div key={idx} className="h-16 border rounded-lg bg-gray-50" />;
           const iso = toISO(d);
           const { state, label } = dayState(d);
           const disabled = state === "na";
@@ -288,17 +250,13 @@ function Slots({ doctorId, dateISO, selectedTime, onSelectTime }) {
   );
 }
 
-// -------------- Main Demo --------------
-export default function AppointmentBookingDemo() {
+export default function App() {
   const [step, setStep] = useState(0);
-
-  // selections
   const [deptId, setDeptId] = useState("");
   const [doctorId, setDoctorId] = useState("");
   const [dateISO, setDateISO] = useState("");
   const [time, setTime] = useState("");
 
-  // slot hold
   const [holdExpiry, setHoldExpiry] = useState(null);
   useEffect(() => {
     if (time && dateISO && doctorId) {
@@ -309,40 +267,33 @@ export default function AppointmentBookingDemo() {
   }, [time, dateISO, doctorId]);
   const holdRemaining = holdExpiry ? Math.max(0, Math.floor((holdExpiry - Date.now()) / 1000)) : 0;
 
-  // OTP
   const [phone, setPhone] = useState("+91");
   const [otpTxn, setOtpTxn] = useState("");
-  const [otpStatus, setOtpStatus] = useState("idle"); // idle|sent|verified
+  const [otpStatus, setOtpStatus] = useState("idle");
   const [otpError, setOtpError] = useState("");
 
-  // patients
   const [patients, setPatients] = useState([]);
   const [selectedPatientId, setSelectedPatientId] = useState("");
   const selectedPatient = useMemo(() => patients.find((p) => p.id === selectedPatientId) || null, [patients, selectedPatientId]);
 
-  // new patient form
   const [newP, setNewP] = useState({ firstName: "", lastName: "", phone: "", email: "", dob: "", gender: "" });
   const [captchaChecked, setCaptchaChecked] = useState(false);
   const [consent, setConsent] = useState(false);
 
-  // confirmation
   const [confirming, setConfirming] = useState(false);
-  const [confirmation, setConfirmation] = useState(null); // {appointmentId, mrn, patientName}
+  const [confirmation, setConfirmation] = useState(null);
 
   const selectedDoctor = DOCTORS.find((d) => d.id === doctorId) || null;
   const selectedDept = DEPARTMENTS.find((d) => d.id === deptId) || null;
 
-  // filter doctors by department (if chosen)
   const filteredDoctors = useMemo(() => (!deptId ? DOCTORS : DOCTORS.filter((d) => d.depts.includes(deptId))), [deptId]);
 
-  // when selecting a doctor, auto-pick a department they belong to (if none chosen or mismatch)
   useEffect(() => {
     if (!doctorId) return;
     const doc = DOCTORS.find((d) => d.id === doctorId);
     if (doc && (!deptId || !doc.depts.includes(deptId))) setDeptId(doc.depts[0]);
   }, [doctorId]);
 
-  // guards
   const canContinueFromSelect = !!doctorId;
   const canContinueFromSlot = !!(dateISO && time);
   const canContinueFromOtp = otpStatus === "verified";
@@ -356,7 +307,6 @@ export default function AppointmentBookingDemo() {
     setStep(stepIdx);
   }
 
-  // OTP actions
   async function sendOtp() { setOtpError(""); try { const { txnId } = await mockSendOtp(phone); setOtpTxn(txnId); setOtpStatus("sent"); } catch (e) { setOtpError(e.message); } }
   async function verifyOtp(code) { setOtpError(""); try { await mockVerifyOtp(otpTxn, code); setOtpStatus("verified"); const res = await mockGetPatientsByPhone(phone); setPatients(res); if (res[0]) setSelectedPatientId(res[0].id); } catch (e) { setOtpError(e.message); } }
   async function createNewPatient() { const p = await mockCreatePatient({ ...newP, phone }); setPatients((prev) => prev.concat(p)); setSelectedPatientId(p.id); }
@@ -372,19 +322,17 @@ export default function AppointmentBookingDemo() {
       setConfirmation({ appointmentId: res.appointmentId, mrn, patientName });
       setStep(5);
     } catch (e) {
-      alert(`That slot was just taken. Suggested alternatives:\n${(e.alternatives || []).map((a) => `${a.dateISO} ${a.time}`).join("\n") || "Please pick another"}`);
+      alert(`That slot was just taken. Suggested alternatives:\\n${(e.alternatives || []).map((a) => `${a.dateISO} ${a.time}`).join("\\n") || "Please pick another"}`);
     } finally { setConfirming(false); }
   }
 
   return (
     <div className="max-w-5xl mx-auto p-4 md:p-8 text-sm">
-      <style>{THEME}</style>
       <h1 className="text-2xl md:text-3xl font-bold mb-2" style={{ color: 'var(--rfh-primary)' }}>Book a Doctor's Appointment</h1>
-      <p className="text-gray-600 mb-4">Doctor & Department on one page · Monthly calendar with month/year selectors · Disabled non-available dates · Clear slot states.</p>
+      <p className="text-gray-600 mb-4">Dept & Doctor on one page · Monthly calendar with month/year selectors · Disabled non-available dates · Slot states: Available/Few/Full.</p>
 
       <Stepper step={step} />
 
-      {/* Step 0: Select Department & Doctor */}
       {step === 0 && (
         <section className="space-y-4">
           <div className="rfh-card">
@@ -425,7 +373,7 @@ export default function AppointmentBookingDemo() {
                 <div className="text-xs text-gray-600 mb-1">Doctor belongs to multiple departments. Choose one if needed:</div>
                 <div className="flex flex-wrap gap-2">
                   {DOCTORS.find((d) => d.id === doctorId)?.depts.map((did) => (
-                    <button key={did} onClick={() => setDeptId(did)} className={`rfh-chip ${deptId === did ? "rfh-ring" : ""}`}>{DEPARTMENTS.find((d) => d.id === did)?.name}</button>
+                    <button key={did} onClick={() => setDeptId(did)} className={`rfh-chip ${deptId === did ? "rfh-ring" : ""}`}><DepartmentName id={did} /></button>
                   ))}
                 </div>
               </div>
@@ -439,7 +387,6 @@ export default function AppointmentBookingDemo() {
         </section>
       )}
 
-      {/* Step 1: Date & Slot */}
       {step === 1 && (
         <section className="space-y-4">
           <div className="flex items-center justify-between">
@@ -454,7 +401,7 @@ export default function AppointmentBookingDemo() {
                 <div className="text-xs text-gray-600"><DepartmentName id={deptId}/> · {DOCTORS.find((d) => d.id === doctorId)?.location}</div>
               </div>
               {dateISO && time && holdExpiry && (
-                <div role="status" aria-live="polite" className="text-xs text-gray-600">Slot held for <span className="font-semibold">{Math.floor(holdRemaining / 60)}:{pad(holdRemaining % 60)}</span> minutes.</div>
+                <div role="status" aria-live="polite" className="text-xs text-gray-600">Slot held for <span className="font-semibold">{Math.floor(holdRemaining / 60)}:{String(holdRemaining % 60).padStart(2, "0")}</span> minutes.</div>
               )}
             </div>
 
@@ -479,7 +426,6 @@ export default function AppointmentBookingDemo() {
         </section>
       )}
 
-      {/* Step 2: OTP */}
       {step === 2 && (
         <section className="space-y-4">
           <div className="flex items-center justify-between">
@@ -492,7 +438,7 @@ export default function AppointmentBookingDemo() {
           </label>
           <div className="flex items-center gap-2">
             <button className="rfh-btn rfh-btn-outline" onClick={sendOtp} disabled={!phone}>Send OTP</button>
-            {otpStatus === "sent" && <span className="text-xs text-gray-600">OTP sent (use <span className="font-mono">{SAMPLE.otpCode}</span> for demo)</span>}
+            {otpStatus === "sent" && <span className="text-xs text-gray-600">OTP sent (use <span className="font-mono">{OTP_CODE}</span> for demo)</span>}
           </div>
           {otpError && <div className="text-red-600 text-sm">{otpError}</div>}
           {otpStatus !== "idle" && (
@@ -510,7 +456,6 @@ export default function AppointmentBookingDemo() {
         </section>
       )}
 
-      {/* Step 3: Patient selection/creation */}
       {step === 3 && (
         <section className="space-y-4">
           <div className="flex items-center justify-between">
@@ -567,7 +512,6 @@ export default function AppointmentBookingDemo() {
         </section>
       )}
 
-      {/* Step 4: Review & Submit */}
       {step === 4 && (
         <section className="space-y-4">
           <h2 className="text-lg font-semibold">Review your appointment</h2>
@@ -599,10 +543,9 @@ export default function AppointmentBookingDemo() {
         </section>
       )}
 
-      {/* Step 5: Confirmation */}
       {step === 5 && confirmation && (
         <section className="space-y-3">
-          <div className="p-4 rounded-2xl" style={{ background: "color-mix(in srgb, var(--rfh-primary) 10%, white)" }}>
+          <div className="p-4 rounded-2xl bg-white border" >
             <h2 className="text-xl font-bold" style={{ color: 'var(--rfh-primary)' }}>Your appointment is booked!</h2>
             <p className="mt-1 text-sm">Appointment ID: <span className="font-mono">{confirmation.appointmentId}</span></p>
             <p className="mt-1 text-sm">Patient: <strong>{confirmation.patientName}</strong> · MRN <strong>{confirmation.mrn}</strong></p>
